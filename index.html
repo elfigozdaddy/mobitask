@@ -187,7 +187,7 @@ label{text-transform:none!important;letter-spacing:0!important;font-size:.82rem!
         <span id="toast-message">Operazione completata</span>
     </div>
 
-    <!-- Firebase SDKs e logica Cloud -->
+    <!-- Firebase SDKs e logica Cloud + Auth -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
         import { 
@@ -200,6 +200,13 @@ label{text-transform:none!important;letter-spacing:0!important;font-size:.82rem!
             doc,
             setDoc 
         } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyBRmDy3xD61G196S_qn0eG43EM_v4_4fCc",
@@ -212,13 +219,53 @@ label{text-transform:none!important;letter-spacing:0!important;font-size:.82rem!
 
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
 
         // Esponiamo le funzioni globali per l'interfaccia
         window.db = db;
+        window.auth = auth;
         window.fb = { collection, addDoc, getDocs, updateDoc, deleteDoc, doc, setDoc };
 
-        // Avvio caricamento dati cloud all'avvio
-        initCloudApp();
+        window.loginGoogle = async () => {
+            try {
+                await signInWithPopup(auth, provider);
+            } catch (err) {
+                console.error("Errore login Google:", err);
+                showToast("Accesso annullato o non riuscito");
+            }
+        };
+
+        window.logoutGoogle = async () => {
+            try {
+                await signOut(auth);
+                tabs = [];
+                tasks = [];
+                currentTab = null;
+                currentFilter = null;
+                editingTab = null;
+                document.getElementById('tabs-bar').innerHTML = '';
+            } catch (err) {
+                console.error("Errore logout:", err);
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                initCloudApp();
+            } else {
+                document.getElementById('tabs-bar').innerHTML = '';
+                document.getElementById('task-counter').innerText = 'Non connesso';
+                document.getElementById('tasks-container').innerHTML = `
+                    <div class="text-center py-14 bg-white rounded-3xl border border-slate-200 p-8 custom-shadow">
+                        <h3 class="text-base font-semibold text-slate-800 mb-2">Accesso richiesto</h3>
+                        <p class="text-xs text-slate-500 mb-5">Accedi con il tuo account Google per sincronizzare i task di Mobitask.</p>
+                        <button type="button" onclick="loginGoogle()" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold transition-colors">
+                            Accedi con Google
+                        </button>
+                    </div>`;
+            }
+        });
     </script>
 
     <!-- Logica della UI e interazione con Firebase -->
@@ -462,8 +509,6 @@ label{text-transform:none!important;letter-spacing:0!important;font-size:.82rem!
             });
             return [...seen.values()].sort((a, b) => a.localeCompare(b, 'it'));
         }
-
-        
 
         // ---------- Task Management ----------
         function renderTasks() {
